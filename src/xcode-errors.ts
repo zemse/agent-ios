@@ -8,7 +8,7 @@ const UNLOCK_HINT =
 
 // True if the output says an Xcode tool (devicectl, simctl, xcodebuild) is missing
 export const isToolNotFound = (text: string): boolean =>
-  /unable to find utility|xcrun: error: invalid active developer path|command not found|ENOENT|requires Xcode|tool 'xcodebuild' requires/i.test(
+  /unable to find utility|missing DEVELOPER_DIR path|xcrun: error: invalid active developer path|command not found|ENOENT|requires Xcode|tool 'xcodebuild' requires/i.test(
     text,
   );
 
