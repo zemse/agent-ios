@@ -179,6 +179,28 @@ export class WDAClient {
     );
   }
 
+  // Send keys to whichever element currently has keyboard focus
+  async typeFocused(text: string): Promise<void> {
+    const sessionId = await this.ensureSession();
+    await this.request("POST", `/session/${sessionId}/wda/keys`, {
+      value: text.split(""),
+    });
+  }
+
+  // Get the element that currently has keyboard focus
+  async getActiveElement(): Promise<{ ELEMENT: string } | null> {
+    const sessionId = await this.ensureSession();
+    try {
+      const response = await this.request<{ value: { ELEMENT: string } }>(
+        "GET",
+        `/session/${sessionId}/element/active`
+      );
+      return response.value?.ELEMENT ? response.value : null;
+    } catch {
+      return null;
+    }
+  }
+
   // Clear element
   async clear(elementId: string): Promise<void> {
     const sessionId = await this.ensureSession();

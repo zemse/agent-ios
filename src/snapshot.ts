@@ -16,6 +16,8 @@ export interface RefMapEntry {
   type: string;
   label?: string;
   identifier?: string;
+  value?: string;
+  frame?: { x: number; y: number; w: number; h: number };
 }
 
 // Complete snapshot
@@ -231,6 +233,8 @@ export function parseWDASource(xml: string): Snapshot {
     const refEntry: RefMapEntry = { type: node.tag };
     if (element.label) refEntry.label = element.label;
     if (element.identifier) refEntry.identifier = element.identifier;
+    if (element.value) refEntry.value = element.value;
+    refEntry.frame = element.frame;
     refMap[ref] = refEntry;
 
     return ref;
@@ -295,6 +299,24 @@ export type ElementFinder = (
   value: string
 ) => Promise<{ ELEMENT: string } | null>;
 
+// Center point of a ref's frame, used to target elements that have no
+// identifier or label (tap the center, then act on the focused element)
+export function refCenter(
+  ref: string,
+  refStore: RefStore
+): { x: number; y: number } | null {
+  const frame = refStore.get(ref)?.frame;
+  if (!frame || frame.w <= 0 || frame.h <= 0) return null;
+  return {
+    x: Math.round(frame.x + frame.w / 2),
+    y: Math.round(frame.y + frame.h / 2),
+  };
+}
+
+// Escape a string for use inside a single-quoted NSPredicate literal
+const escapePredicate = (value: string): string =>
+  value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
 // Resolve a ref to a WDA element ID
 export async function resolveRef(
   ref: string,
@@ -331,7 +353,7 @@ export async function resolveRef(
 
   // Try to find by predicate (type + label)
   if (entry.label && entry.type) {
-    const predicate = `type == '${entry.type}' AND label == '${entry.label}'`;
+    const predicate = `type == '${entry.type}' AND label == '${escapePredicate(entry.label)}'`;
     element = await findElement("predicate string", predicate);
     if (element) {
       return element.ELEMENT;
@@ -340,7 +362,7 @@ export async function resolveRef(
 
   // Try by label only
   if (entry.label) {
-    const predicate = `label == '${entry.label}'`;
+    const predicate = `label == '${escapePredicate(entry.label)}'`;
     element = await findElement("predicate string", predicate);
     if (element) {
       return element.ELEMENT;
@@ -349,7 +371,8 @@ export async function resolveRef(
 
   // Element not found
   throw new RefResolutionError(
-    `Element ${ref} not found. UI may have changed. Run 'snapshot' for updated refs.`,
+    `Element ${ref} not found. UI may have changed. Run 'snapshot' for updated refs.` +
+      (entry.frame ? "" : " (no identifier, label or frame to fall back on)"),
     ref,
     "snapshot"
   );

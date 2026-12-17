@@ -358,6 +358,7 @@ const main = async () => {
                   label?: string;
                   identifier?: string;
                   value?: string;
+                  frame?: { x: number; y: number; w: number; h: number };
                 }
               >
             | undefined;
@@ -372,11 +373,18 @@ const main = async () => {
             const label = info.label || "";
             const ident = info.identifier || "";
             const value = info.value || "";
-            // Skip non-interactive container elements with no label
-            if (!label && !ident && !value) continue;
+            // Skip non-interactive container elements with no label, but keep
+            // text inputs since they are often unlabelled
+            const isInput = /^(Secure)?TextField$|^TextView$|^SearchField$/.test(type);
+            if (!label && !ident && !value && !isInput) continue;
             const parts = [ref, type, label];
             if (ident && ident !== label) parts.push(`id:${ident}`);
             if (value) parts.push(`val:${value}`);
+            // Frame lets unlabelled elements be targeted by ref (frame fallback) or tap-xy
+            if (info.frame) {
+              const f = info.frame;
+              parts.push(`frame:${f.x},${f.y},${f.w},${f.h}`);
+            }
             lines.push(parts.join(" | "));
           }
           console.log(lines.join("\n"));

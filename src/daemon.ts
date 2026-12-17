@@ -30,6 +30,7 @@ import {
   parseWDASource,
   createRefStore,
   resolveRef,
+  refCenter,
   RefResolutionError,
   type RefStore,
 } from "./snapshot.js";
@@ -478,6 +479,17 @@ const handleScreenshot = async (
   }
 };
 
+// Tap the center of a ref's frame. Fallback for elements with no
+// identifier or label that WDA cannot look up.
+const tapRefCenter = async (ref: string): Promise<boolean> => {
+  const center = refCenter(ref, state.refStore);
+  if (!center || !state.wdaClient) return false;
+  await state.wdaClient.tapXY(center.x, center.y);
+  // Give the keyboard a moment to appear and take focus
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return true;
+};
+
 const handleTap = async (id: string, ref: string): Promise<Response> => {
   if (!state.wdaClient) {
     return errorResponse(
@@ -487,11 +499,19 @@ const handleTap = async (id: string, ref: string): Promise<Response> => {
   }
 
   try {
-    const elementId = await resolveRef(
-      ref,
-      state.refStore,
-      state.wdaClient.findElement.bind(state.wdaClient)
-    );
+    let elementId: string;
+    try {
+      elementId = await resolveRef(
+        ref,
+        state.refStore,
+        state.wdaClient.findElement.bind(state.wdaClient)
+      );
+    } catch (err) {
+      if (err instanceof RefResolutionError && (await tapRefCenter(ref))) {
+        return successResponse(id, { action: "tap", ref, via: "frame", success: true });
+      }
+      throw err;
+    }
     await state.wdaClient.click(elementId);
     return successResponse(id, { action: "tap", ref, success: true });
   } catch (err) {
@@ -537,11 +557,21 @@ const handleType = async (
   }
 
   try {
-    const elementId = await resolveRef(
-      ref,
-      state.refStore,
-      state.wdaClient.findElement.bind(state.wdaClient)
-    );
+    let elementId: string;
+    try {
+      elementId = await resolveRef(
+        ref,
+        state.refStore,
+        state.wdaClient.findElement.bind(state.wdaClient)
+      );
+    } catch (err) {
+      // No identifier/label match: tap the field by frame, then send keys to the focused element
+      if (err instanceof RefResolutionError && (await tapRefCenter(ref))) {
+        await state.wdaClient.typeFocused(text);
+        return successResponse(id, { action: "type", ref, text, via: "frame", success: true });
+      }
+      throw err;
+    }
     await state.wdaClient.type(elementId, text);
     return successResponse(id, { action: "type", ref, text, success: true });
   } catch (err) {
@@ -564,11 +594,24 @@ const handleClear = async (id: string, ref: string): Promise<Response> => {
   }
 
   try {
-    const elementId = await resolveRef(
-      ref,
-      state.refStore,
-      state.wdaClient.findElement.bind(state.wdaClient)
-    );
+    let elementId: string;
+    try {
+      elementId = await resolveRef(
+        ref,
+        state.refStore,
+        state.wdaClient.findElement.bind(state.wdaClient)
+      );
+    } catch (err) {
+      if (err instanceof RefResolutionError && (await tapRefCenter(ref))) {
+        const active = await state.wdaClient.getActiveElement();
+        if (!active) {
+          return errorResponse(id, `Tapped ${ref} but no element took focus, cannot clear.`);
+        }
+        await state.wdaClient.clear(active.ELEMENT);
+        return successResponse(id, { action: "clear", ref, via: "frame", success: true });
+      }
+      throw err;
+    }
     await state.wdaClient.clear(elementId);
     return successResponse(id, { action: "clear", ref, success: true });
   } catch (err) {
@@ -595,11 +638,30 @@ const handleSwipe = async (
   }
 
   try {
-    const elementId = await resolveRef(
-      ref,
-      state.refStore,
-      state.wdaClient.findElement.bind(state.wdaClient)
-    );
+    let elementId: string;
+    try {
+      elementId = await resolveRef(
+        ref,
+        state.refStore,
+        state.wdaClient.findElement.bind(state.wdaClient)
+      );
+    } catch (err) {
+      const frame = state.refStore.get(ref)?.frame;
+      const center = refCenter(ref, state.refStore);
+      if (err instanceof RefResolutionError && frame && center) {
+        const dx = Math.round(frame.w / 3);
+        const dy = Math.round(frame.h / 3);
+        const to = {
+          up: [center.x, center.y - dy],
+          down: [center.x, center.y + dy],
+          left: [center.x - dx, center.y],
+          right: [center.x + dx, center.y],
+        }[direction];
+        await state.wdaClient.swipeXY(center.x, center.y, to[0], to[1]);
+        return successResponse(id, { action: "swipe", ref, direction, via: "frame", success: true });
+      }
+      throw err;
+    }
     await state.wdaClient.swipe(elementId, direction);
     return successResponse(id, { action: "swipe", ref, direction, success: true });
   } catch (err) {

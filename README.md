@@ -104,14 +104,15 @@ All commands return JSON:
     "@e1": {
       "type": "XCUIElementTypeButton",
       "label": "Log in",
-      "identifier": "loginButton"
+      "identifier": "loginButton",
+      "frame": { "x": 12, "y": 780, "w": 351, "h": 48 }
     }
   }
 }
 ```
 
 - `ref`: Opaque reference for use in commands (`tap @e1`)
-- `refMap`: Quick lookup of ref to type/label/identifier
+- `refMap`: Quick lookup of ref to type/label/identifier/value/frame
 - `tree`: Root element ref
 - Elements are flat with `children` refs (no deep nesting)
 
@@ -138,6 +139,8 @@ The daemon manages WDA lifecycle and maintains element ref mappings between snap
 ```bash
 tail -f /tmp/agent-ios-wda.log
 ```
+
+**Text field has no identifier or label?** Commands that take a ref (`tap`, `type`, `clear`, `swipe`) fall back to the ref's frame from the last `snapshot`: they tap the center of the element, and `type`/`clear` then act on the focused element. `snapshot --compact` shows each ref's `frame:x,y,w,h` (and lists unlabelled text fields). `tap-xy` also works.
 
 **Element not found?** UI changed since last snapshot. Run `snapshot` again to get fresh refs.
 
