@@ -37,7 +37,7 @@ agent-ios start-session --device "G's iPhone"    # Start WDA on real device
 
 ```bash
 agent-ios start-session [--sim <name>]       # Boot simulator and start WDA
-agent-ios start-session --device <name|id>   # Start WDA on physical device
+agent-ios start-session --device <name|udid|id>  # Start WDA on physical device (name, hardware UDID or CoreDevice id)
 agent-ios stop-session                       # Stop WDA and daemon
 agent-ios status                             # Check daemon/target/WDA status
 agent-ios list-sims                          # List available simulators
@@ -155,6 +155,10 @@ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 ```bash
 xcrun devicectl list devices
 ```
+
+**WDA fails with "Authentication cancelled"?** The device is locked. Unlock it and retry.
+
+**`devicectl` or `simctl` not found?** Point at the full Xcode install: `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (or run `xcode-select` as above).
 
 **WDA fails on device?** You may need to configure code signing for WebDriverAgent. Open `WebDriverAgent.xcodeproj` in Xcode, select the `WebDriverAgentRunner` target, and set a valid development team.
 

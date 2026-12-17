@@ -2,6 +2,7 @@ import { execSync, spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { withXcodeHint } from "./xcode-errors.js";
 
 export interface Device {
   identifier: string;
@@ -42,10 +43,15 @@ export const listDevices = (): Device[] => {
   );
 
   try {
-    execSync(
-      `xcrun devicectl list devices --json-output "${tmpFile}"`,
-      { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] },
-    );
+    try {
+      execSync(
+        `xcrun devicectl list devices --json-output "${tmpFile}"`,
+        { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] },
+      );
+    } catch (err) {
+      const e = err as { message?: string; stderr?: string };
+      throw new Error(withXcodeHint(`${e.stderr || e.message || "devicectl failed"}`.trim()));
+    }
 
     const raw = fs.readFileSync(tmpFile, "utf-8");
     const data: DevicectlOutput = JSON.parse(raw);
@@ -68,14 +74,17 @@ export const listDevices = (): Device[] => {
   }
 };
 
-// Find a device by name or identifier
-export const findDevice = (nameOrId: string): Device | null => {
-  const devices = listDevices();
+// Pick a device by CoreDevice identifier, hardware UDID or name
+export const matchDevice = (devices: Device[], nameOrId: string): Device | null => {
   const lower = nameOrId.toLowerCase();
 
-  // Exact identifier match
-  const byId = devices.find((d) => d.identifier === nameOrId);
+  // Exact CoreDevice identifier match
+  const byId = devices.find((d) => d.identifier.toLowerCase() === lower);
   if (byId) return byId;
+
+  // Hardware UDID match (as printed by xcodebuild / devicectl)
+  const byUdid = devices.find((d) => d.udid.toLowerCase() === lower);
+  if (byUdid) return byUdid;
 
   // Exact name match (case-insensitive)
   const exactName = devices.find((d) => d.name.toLowerCase() === lower);
@@ -85,6 +94,10 @@ export const findDevice = (nameOrId: string): Device | null => {
   const partial = devices.find((d) => d.name.toLowerCase().includes(lower));
   return partial || null;
 };
+
+// Find a device by name, CoreDevice identifier or hardware UDID
+export const findDevice = (nameOrId: string): Device | null =>
+  matchDevice(listDevices(), nameOrId);
 
 // Install app on a physical device
 export const installAppOnDevice = async (
@@ -111,10 +124,10 @@ export const installAppOnDevice = async (
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error(`Failed to install app on device: ${stderr}`));
+        reject(new Error(withXcodeHint(`Failed to install app on device: ${stderr}`)));
       }
     });
 
-    proc.on("error", reject);
+    proc.on("error", (err) => reject(new Error(withXcodeHint(err.message))));
   });
 };

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "child_process";
 import * as path from "path";
 import * as fs from "fs";
 import * as os from "os";
+import { withXcodeHint } from "./xcode-errors.js";
 
 // Log file for WDA build output
 export const getWDALogPath = (): string => {
@@ -128,7 +129,7 @@ export class WDAManager {
       this.process.on("error", (err) => {
         if (!resolved) {
           resolved = true;
-          reject(new Error(`Failed to start WDA: ${err.message}`));
+          reject(new Error(withXcodeHint(`Failed to start WDA: ${err.message}`)));
         }
       });
 
@@ -144,7 +145,10 @@ export class WDAManager {
             .join("\n");
           reject(
             new Error(
-              `WDA process exited with code ${code}. ${errorLines || "Check Xcode setup."}`
+              withXcodeHint(
+                `WDA process exited with code ${code}. ${errorLines || "Check Xcode setup."}`,
+                `${errorLines}\n${output.split("\n").slice(-20).join("\n")}`,
+              )
             )
           );
         }

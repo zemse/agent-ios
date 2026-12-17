@@ -1,4 +1,5 @@
 import { execSync, spawn } from "child_process";
+import { withXcodeHint } from "./xcode-errors.js";
 
 export interface Simulator {
   udid: string;
@@ -23,7 +24,12 @@ interface SimctlListOutput {
 // Execute simctl command and return output
 const execSimctl = (args: string[]): string => {
   const cmd = ["xcrun", "simctl", ...args].join(" ");
-  return execSync(cmd, { encoding: "utf-8" });
+  try {
+    return execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
+  } catch (err) {
+    const e = err as { message?: string; stderr?: string };
+    throw new Error(withXcodeHint(`${e.stderr || e.message || "simctl failed"}`.trim()));
+  }
 };
 
 // Parse runtime string to friendly name
